@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseWatch — Website Uptime &amp; Performance Monitor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="pulse-ring"></span>
+          <span class="pulse-core"></span>
+        </div>
+        <div>
+          <h1>PulseWatch</h1>
+          <p class="subtitle">Website Uptime &amp; Phase Latency Monitor</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <label class="refresh-pill" title="Toggle 10s dashboard auto-refresh">
+          <input type="checkbox" id="autoRefreshToggle" checked />
+          <span>Live</span>
+          <span id="refreshCountdown" class="countdown">10s</span>
+        </label>
+        <button id="themeToggleBtn" class="btn btn-ghost" type="button" title="Switch light/dark theme">
+          Theme
+        </button>
+        <button id="seedBtn" class="btn btn-ghost" type="button">Load Samples</button>
+        <button id="checkAllBtn" class="btn btn-secondary" type="button">Check All</button>
+        <button id="addMonitorBtn" class="btn btn-primary" type="button">+ Add Monitor</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid" aria-label="Overview metrics">
+      <article class="kpi-card">
+        <span class="kpi-label">Overall Uptime</span>
+        <strong id="kpiUptime" class="kpi-value">--%</strong>
+        <span id="kpiUptimeSub" class="kpi-meta">Across active checks</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Monitors Health</span>
+        <strong id="kpiHealth" class="kpi-value">0 / 0</strong>
+        <span id="kpiHealthSub" class="kpi-meta">Up / Degraded / Down</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Avg Latency</span>
+        <strong id="kpiLatency" class="kpi-value">-- ms</strong>
+        <span id="kpiLatencySub" class="kpi-meta">Mean end-to-end time</span>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Open Incidents</span>
+        <strong id="kpiIncidents" class="kpi-value">0</strong>
+        <span id="kpiIncidentsSub" class="kpi-meta">Active outages</span>
+      </article>
+    </section>
+
+    <main class="main-layout">
+      <section class="panel monitors-panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <h2>Monitored Endpoints</h2>
+            <span id="monitorCountBadge" class="count-badge">0</span>
+          </div>
+          <div class="toolbar">
+            <input
+              id="searchInput"
+              class="search-input"
+              type="search"
+              placeholder="Filter by name or URL..."
+              aria-label="Filter monitors"
+            />
+            <div class="filter-tabs" role="tablist" aria-label="Status filter">
+              <button class="filter-tab active" data-filter="all" type="button">All</button>
+              <button class="filter-tab" data-filter="up" type="button">Up</button>
+              <button class="filter-tab" data-filter="degraded" type="button">Degraded</button>
+              <button class="filter-tab" data-filter="down" type="button">Down</button>
+              <button class="filter-tab" data-filter="paused" type="button">Paused</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="monitorsList" class="monitors-list"></div>
+      </section>
+
+      <aside class="panel incidents-panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <h2>Incident Log</h2>
+            <span id="incidentCountBadge" class="count-badge">0</span>
+          </div>
+        </div>
+        <div id="incidentsList" class="incidents-list"></div>
+      </aside>
+    </main>
+
+    <section id="inspectorPanel" class="panel inspector-panel hidden" aria-live="polite">
+      <div class="panel-header">
+        <div>
+          <div class="inspector-title-row">
+            <span id="inspectorStatusPill" class="status-pill">pending</span>
+            <h2 id="inspectorTitle">Monitor Details</h2>
+          </div>
+          <a id="inspectorUrl" class="inspector-url" href="#" target="_blank" rel="noopener noreferrer"></a>
+        </div>
+        <div class="inspector-actions">
+          <button id="inspectorCheckBtn" class="btn btn-secondary btn-sm" type="button">Check Now</button>
+          <a id="exportCsvLink" class="btn btn-ghost btn-sm" href="#">Export CSV</a>
+          <a id="exportJsonLink" class="btn btn-ghost btn-sm" href="#">Export JSON</a>
+          <button id="closeInspectorBtn" class="btn btn-ghost btn-sm" type="button">Close</button>
+        </div>
+      </div>
+
+      <div class="inspector-summary-grid">
+        <div class="mini-stat">
+          <span>Uptime (Last 100)</span>
+          <strong id="inspUptime">--%</strong>
+        </div>
+        <div class="mini-stat">
+          <span>p50 Latency</span>
+          <strong id="inspP50">-- ms</strong>
+        </div>
+        <div class="mini-stat">
+          <span>p95 Latency</span>
+          <strong id="inspP95">-- ms</strong>
+        </div>
+        <div class="mini-stat">
+          <span>Avg DNS / TCP / TLS / TTFB</span>
+          <strong id="inspPhases">--</strong>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-header">
+          <h3>Response Time &amp; Phase Breakdown (ms)</h3>
+          <div class="chart-legend">
+            <span><i class="dot dns"></i>DNS</span>
+            <span><i class="dot tcp"></i>TCP</span>
+            <span><i class="dot tls"></i>TLS</span>
+            <span><i class="dot ttfb"></i>TTFB</span>
+            <span><i class="dot total"></i>Total</span>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="latencyChart" width="960" height="240"></canvas>
+          <div id="chartTooltip" class="chart-tooltip hidden"></div>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="checks-table">
+          <thead>
+            <tr>
+              <th>Checked At (UTC)</th>
+              <th>Status</th>
+              <th>HTTP</th>
+              <th>DNS</th>
+              <th>TCP</th>
+              <th>TLS</th>
+              <th>TTFB</th>
+              <th>Total</th>
+              <th>Size</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <div id="monitorModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalHeading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalHeading">Add Website Monitor</h2>
+        <button id="closeModalBtn" class="btn btn-ghost btn-sm" type="button" aria-label="Close modal">✕</button>
+      </div>
+      <form id="monitorForm" class="modal-form">
+        <input type="hidden" id="editMonitorId" />
+        <div class="form-grid">
+          <label class="field full">
+            <span>Monitor Name</span>
+            <input type="text" id="fieldName" placeholder="e.g. Production API" required maxlength="120" />
+          </label>
+          <label class="field full">
+            <span>Target URL</span>
+            <input type="url" id="fieldUrl" placeholder="https://example.com/health" required />
+          </label>
+          <label class="field">
+            <span>HTTP Method</span>
+            <select id="fieldMethod">
+              <option value="GET">GET</option>
+              <option value="HEAD">HEAD</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Check Interval (sec)</span>
+            <input type="number" id="fieldInterval" min="5" max="86400" value="30" required />
+          </label>
+          <label class="field">
+            <span>Timeout (sec)</span>
+            <input type="number" id="fieldTimeout" min="1" max="60" step="0.5" value="10" required />
+          </label>
+          <label class="field">
+            <span>Degraded Threshold (ms)</span>
+            <input type="number" id="fieldThreshold" min="50" max="60000" step="50" value="1500" required />
+          </label>
+          <label class="field">
+            <span>Expected HTTP Status</span>
+            <input type="number" id="fieldExpectedStatus" min="100" max="599" value="200" required />
+          </label>
+          <label class="field">
+            <span>Expected Body Keyword (optional)</span>
+            <input type="text" id="fieldKeyword" placeholder="e.g. ok" />
+          </label>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="fieldRunNow" checked />
+          <span>Run an immediate probe after saving</span>
+        </label>
+        <p id="formError" class="form-error hidden"></p>
+        <div class="modal-footer">
+          <button id="cancelModalBtn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="saveMonitorBtn" class="btn btn-primary" type="submit">Save Monitor</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
