@@ -38,10 +38,10 @@ class MonitorScheduler:
             return
         self._stop_event.clear()
         self._executor = ThreadPoolExecutor(
-            max_workers=self.max_workers, thread_name_prefix="pulsewatch-worker"
+            max_workers=self.max_workers, thread_name_prefix="sitebeacon-worker"
         )
         self._thread = threading.Thread(
-            target=self._run_loop, name="pulsewatch-scheduler", daemon=True
+            target=self._run_loop, name="sitebeacon-scheduler", daemon=True
         )
         self._thread.start()
 

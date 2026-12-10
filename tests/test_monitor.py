@@ -1,4 +1,4 @@
-"""Unit and integration tests for PulseWatch monitor, storage, and Flask API."""
+"""Unit and integration tests for SiteBeacon monitor, storage, and Flask API."""
 
 from __future__ import annotations
 
@@ -204,6 +204,12 @@ class TestFlaskAPI(unittest.TestCase):
     def test_dashboard_and_crud_and_check_flow(self):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("SiteBeacon", html)
+        self.assertIn("healthDonutWrap", html)
+        self.assertIn("comparisonChart", html)
+        self.assertIn("globalTrendChart", html)
+        self.assertNotIn("PulseWatch", html)
 
         bad = self.client.post("/api/monitors", json={"name": "", "url": ""})
         self.assertEqual(bad.status_code, 400)

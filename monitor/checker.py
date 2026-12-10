@@ -165,7 +165,7 @@ def check_website(
     expected_keyword: str | None = None,
     latency_threshold_ms: float = 1500.0,
     max_redirects: int = 5,
-    user_agent: str = "PulseWatch-UptimeMonitor/1.0",
+    user_agent: str = "SiteBeacon-UptimeMonitor/1.0",
 ) -> CheckResult:
     """Perform an uptime & performance check against an HTTP(S) endpoint."""
     checked_at = _utc_now_iso()

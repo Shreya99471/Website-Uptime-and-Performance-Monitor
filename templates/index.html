@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PulseWatch — Website Uptime &amp; Performance Monitor</title>
+  <title>SiteBeacon — Website Uptime &amp; Performance Monitor</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
@@ -15,7 +15,7 @@
           <span class="pulse-core"></span>
         </div>
         <div>
-          <h1>PulseWatch</h1>
+          <h1>SiteBeacon</h1>
           <p class="subtitle">Website Uptime &amp; Phase Latency Monitor</p>
         </div>
       </div>
@@ -55,6 +55,56 @@
         <span class="kpi-label">Open Incidents</span>
         <strong id="kpiIncidents" class="kpi-value">0</strong>
         <span id="kpiIncidentsSub" class="kpi-meta">Active outages</span>
+      </article>
+    </section>
+
+    <section class="analytics-grid" aria-label="Graphical representations">
+      <article class="panel chart-panel">
+        <div class="chart-header">
+          <div>
+            <h2>Health Distribution</h2>
+            <p class="chart-sub">Monitor status share</p>
+          </div>
+        </div>
+        <div class="donut-layout">
+          <div id="healthDonutWrap" class="donut-wrap"></div>
+          <div id="healthDonutLegend" class="donut-legend"></div>
+        </div>
+      </article>
+
+      <article class="panel chart-panel">
+        <div class="chart-header">
+          <div>
+            <h2>Latency by Endpoint</h2>
+            <p class="chart-sub">Avg vs p95 response time (ms)</p>
+          </div>
+          <div class="chart-legend">
+            <span><i class="dot avg-bar"></i>Avg</span>
+            <span><i class="dot p95-bar"></i>p95</span>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="comparisonChart" height="190"></canvas>
+          <div id="comparisonTooltip" class="chart-tooltip hidden"></div>
+        </div>
+      </article>
+
+      <article class="panel chart-panel">
+        <div class="chart-header">
+          <div>
+            <h2>Recent Response Trend</h2>
+            <p class="chart-sub">Latest probes across endpoints</p>
+          </div>
+          <div class="chart-legend">
+            <span><i class="dot up-dot"></i>Up</span>
+            <span><i class="dot deg-dot"></i>Degraded</span>
+            <span><i class="dot down-dot"></i>Down</span>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="globalTrendChart" height="190"></canvas>
+          <div id="trendTooltip" class="chart-tooltip hidden"></div>
+        </div>
       </article>
     </section>
 
@@ -99,12 +149,15 @@
 
     <section id="inspectorPanel" class="panel inspector-panel hidden" aria-live="polite">
       <div class="panel-header">
-        <div>
-          <div class="inspector-title-row">
-            <span id="inspectorStatusPill" class="status-pill">pending</span>
-            <h2 id="inspectorTitle">Monitor Details</h2>
+        <div class="inspector-head-left">
+          <div id="inspGaugeWrap" class="gauge-wrap" aria-label="Uptime gauge"></div>
+          <div>
+            <div class="inspector-title-row">
+              <span id="inspectorStatusPill" class="status-pill">pending</span>
+              <h2 id="inspectorTitle">Monitor Details</h2>
+            </div>
+            <a id="inspectorUrl" class="inspector-url" href="#" target="_blank" rel="noopener noreferrer"></a>
           </div>
-          <a id="inspectorUrl" class="inspector-url" href="#" target="_blank" rel="noopener noreferrer"></a>
         </div>
         <div class="inspector-actions">
           <button id="inspectorCheckBtn" class="btn btn-secondary btn-sm" type="button">Check Now</button>
@@ -131,6 +184,14 @@
           <span>Avg DNS / TCP / TLS / TTFB</span>
           <strong id="inspPhases">--</strong>
         </div>
+      </div>
+
+      <div class="phase-proportion-card">
+        <div class="chart-header">
+          <h3>Average Connection Phase Share</h3>
+          <div id="phaseShareLabels" class="chart-legend"></div>
+        </div>
+        <div id="phaseProportionBar" class="phase-proportion-bar"></div>
       </div>
 
       <div class="chart-card">

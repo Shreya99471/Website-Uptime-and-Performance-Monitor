@@ -1,4 +1,4 @@
-"""Flask web server and REST API for PulseWatch Uptime & Performance Monitor."""
+"""Flask web server and REST API for SiteBeacon Uptime & Performance Monitor."""
 
 from __future__ import annotations
 
@@ -110,7 +110,7 @@ def create_app(
         static_folder=os.path.join(BASE_DIR, "static"),
     )
 
-    resolved_db = db_path or os.environ.get("PULSEWATCH_DB", DEFAULT_DB_PATH)
+    resolved_db = db_path or os.environ.get("SITEBEACON_DB", DEFAULT_DB_PATH)
     storage = MonitorStorage(resolved_db)
     scheduler_kwargs: dict[str, Any] = {"storage": storage}
     if checker is not None:
@@ -257,7 +257,7 @@ def create_app(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="PulseWatch Website Uptime & Performance Monitor")
+    parser = argparse.ArgumentParser(description="SiteBeacon Website Uptime & Performance Monitor")
     parser.add_argument("--host", default="127.0.0.1", help="Host interface to bind")
     parser.add_argument("--port", type=int, default=5050, help="Port to listen on")
     parser.add_argument("--db", default=DEFAULT_DB_PATH, help="SQLite database file path")
@@ -275,7 +275,7 @@ def main() -> None:
         if not storage.list_monitors():
             storage.seed_sample_monitors()
 
-    print(f"PulseWatch dashboard running at http://{args.host}:{args.port}")
+    print(f"SiteBeacon dashboard running at http://{args.host}:{args.port}")
     app.run(host=args.host, port=args.port, debug=args.debug, use_reloader=False, threaded=True)
 
 

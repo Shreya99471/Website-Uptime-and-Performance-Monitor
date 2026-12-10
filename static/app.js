@@ -11,6 +11,11 @@ const state = {
 
 const el = (id) => document.getElementById(id);
 
+function themeVar(name, fallback) {
+  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return val || fallback;
+}
+
 function showToast(message) {
   const toast = el("toast");
   toast.textContent = message;
@@ -86,6 +91,258 @@ function renderKpis() {
   el("kpiIncidentsSub").textContent = openIncidents
     ? "Attention needed"
     : "All systems operational";
+}
+
+function renderHealthDonut() {
+  const wrap = el("healthDonutWrap");
+  const legend = el("healthDonutLegend");
+
+  const counts = {
+    up: state.monitors.filter((m) => effectiveStatus(m) === "up").length,
+    degraded: state.monitors.filter((m) => effectiveStatus(m) === "degraded").length,
+    down: state.monitors.filter((m) => effectiveStatus(m) === "down").length,
+    other: state.monitors.filter((m) => {
+      const s = effectiveStatus(m);
+      return s === "paused" || s === "pending";
+    }).length,
+  };
+
+  const total = state.monitors.length;
+  const segments = [
+    { key: "up", label: "Up", count: counts.up, color: themeVar("--up", "#22c55e") },
+    { key: "degraded", label: "Degraded", count: counts.degraded, color: themeVar("--degraded", "#f59e0b") },
+    { key: "down", label: "Down", count: counts.down, color: themeVar("--down", "#ef4444") },
+    { key: "other", label: "Paused / New", count: counts.other, color: themeVar("--paused", "#64748b") },
+  ];
+
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+
+  let arcs = `<circle cx="73" cy="73" r="${r}" fill="none" stroke="${themeVar("--border", "#243047")}" stroke-width="18" />`;
+  if (total > 0) {
+    arcs = segments
+      .filter((s) => s.count > 0)
+      .map((s) => {
+        const dash = (s.count / total) * c;
+        const svgArc = `<circle cx="73" cy="73" r="${r}" fill="none" stroke="${s.color}" stroke-width="18" stroke-dasharray="${dash} ${c - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 73 73)" />`;
+        offset += dash;
+        return svgArc;
+      })
+      .join("");
+  }
+
+  const healthyPct = total > 0 ? Math.round((counts.up / total) * 100) : 0;
+  wrap.innerHTML = `
+    <svg viewBox="0 0 146 146" width="146" height="146" aria-label="Health distribution donut chart">
+      ${arcs}
+      <text x="73" y="69" text-anchor="middle" fill="${themeVar("--text", "#e6edf7")}" font-size="22" font-weight="700">${total ? `${healthyPct}%` : "--"}</text>
+      <text x="73" y="88" text-anchor="middle" fill="${themeVar("--muted", "#8ea0bd")}" font-size="11">${total} total</text>
+    </svg>
+  `;
+
+  legend.innerHTML = segments
+    .map(
+      (s) => `
+      <div class="donut-legend-row">
+        <span class="donut-legend-label">
+          <i class="dot" style="background:${s.color}; border-radius:50%;"></i>
+          ${s.label}
+        </span>
+        <span class="donut-legend-val">${s.count}</span>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function drawComparisonChart() {
+  const canvas = el("comparisonChart");
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const cssWidth = canvas.clientWidth || 380;
+  const cssHeight = 190;
+
+  canvas.width = cssWidth * dpr;
+  canvas.height = cssHeight * dpr;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+  const items = state.monitors
+    .filter((m) => m.stats && m.stats.avg_ms !== null)
+    .slice(0, 8);
+
+  const muted = themeVar("--muted", "#8ea0bd");
+  const gridColor = "rgba(142, 160, 189, 0.16)";
+
+  if (!items.length) {
+    ctx.fillStyle = muted;
+    ctx.font = "12.5px Inter, system-ui, sans-serif";
+    ctx.fillText("Run checks to compare endpoint latencies.", 16, 95);
+    canvas._bars = [];
+    return;
+  }
+
+  const pad = { top: 14, right: 12, bottom: 32, left: 42 };
+  const plotW = cssWidth - pad.left - pad.right;
+  const plotH = cssHeight - pad.top - pad.bottom;
+
+  const maxMs = Math.max(
+    50,
+    ...items.map((m) => Math.max(Number(m.stats.avg_ms || 0), Number(m.stats.p95_ms || 0)))
+  );
+  const yScale = (val) => pad.top + plotH - (val / maxMs) * plotH;
+
+  ctx.strokeStyle = gridColor;
+  ctx.fillStyle = muted;
+  ctx.font = "10.5px Inter, system-ui, sans-serif";
+
+  for (let i = 0; i <= 3; i++) {
+    const val = (maxMs / 3) * i;
+    const y = yScale(val);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(cssWidth - pad.right, y);
+    ctx.stroke();
+    ctx.fillText(`${Math.round(val)}`, 4, y + 3);
+  }
+
+  const slotW = plotW / items.length;
+  const groupW = Math.min(36, slotW * 0.72);
+  const barW = Math.max(4, (groupW - 4) / 2);
+
+  canvas._bars = [];
+  items.forEach((m, idx) => {
+    const avg = Number(m.stats.avg_ms || 0);
+    const p95 = Number(m.stats.p95_ms || avg);
+    const gx = pad.left + idx * slotW + (slotW - groupW) / 2;
+
+    const avgY = yScale(avg);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(gx, avgY, barW, pad.top + plotH - avgY);
+
+    const p95Y = yScale(p95);
+    ctx.fillStyle = "#a855f7";
+    ctx.fillRect(gx + barW + 4, p95Y, barW, pad.top + plotH - p95Y);
+
+    const label = m.name.length > 9 ? `${m.name.slice(0, 8)}…` : m.name;
+    ctx.fillStyle = muted;
+    ctx.textAlign = "center";
+    ctx.fillText(label, gx + groupW / 2, cssHeight - 10);
+    ctx.textAlign = "left";
+
+    canvas._bars.push({ x: gx, w: groupW, monitor: m });
+  });
+}
+
+function drawGlobalTrendChart() {
+  const canvas = el("globalTrendChart");
+  const ctx = canvas.getContext("2d");
+  const dpr = window.devicePixelRatio || 1;
+  const cssWidth = canvas.clientWidth || 380;
+  const cssHeight = 190;
+
+  canvas.width = cssWidth * dpr;
+  canvas.height = cssHeight * dpr;
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+  const muted = themeVar("--muted", "#8ea0bd");
+  const accent = themeVar("--accent", "#38bdf8");
+
+  const points = [];
+  for (const m of state.monitors) {
+    for (const b of m.recent_strip || []) {
+      points.push({
+        monitorName: m.name,
+        checked_at: b.checked_at,
+        status: b.status,
+        total_ms: Number(b.total_ms || 0),
+        status_code: b.status_code,
+      });
+    }
+  }
+  points.sort((a, b) => a.checked_at.localeCompare(b.checked_at));
+  const recent = points.slice(-40);
+
+  if (!recent.length) {
+    ctx.fillStyle = muted;
+    ctx.font = "12.5px Inter, system-ui, sans-serif";
+    ctx.fillText("No check probes yet. Click 'Check All' to plot trend.", 16, 95);
+    canvas._points = [];
+    return;
+  }
+
+  const pad = { top: 14, right: 12, bottom: 24, left: 42 };
+  const plotW = cssWidth - pad.left - pad.right;
+  const plotH = cssHeight - pad.top - pad.bottom;
+
+  const maxMs = Math.max(50, ...recent.map((p) => p.total_ms));
+  const yScale = (val) => pad.top + plotH - (val / maxMs) * plotH;
+  const xScale = (idx) =>
+    recent.length === 1
+      ? pad.left + plotW / 2
+      : pad.left + (idx / (recent.length - 1)) * plotW;
+
+  ctx.strokeStyle = "rgba(142, 160, 189, 0.16)";
+  ctx.fillStyle = muted;
+  ctx.font = "10.5px Inter, system-ui, sans-serif";
+
+  for (let i = 0; i <= 3; i++) {
+    const val = (maxMs / 3) * i;
+    const y = yScale(val);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(cssWidth - pad.right, y);
+    ctx.stroke();
+    ctx.fillText(`${Math.round(val)}`, 4, y + 3);
+  }
+
+  const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+  grad.addColorStop(0, "rgba(56, 189, 248, 0.30)");
+  grad.addColorStop(1, "rgba(56, 189, 248, 0.02)");
+
+  ctx.beginPath();
+  recent.forEach((p, idx) => {
+    const x = xScale(idx);
+    const y = yScale(p.total_ms);
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  if (recent.length > 1) {
+    ctx.lineTo(xScale(recent.length - 1), pad.top + plotH);
+    ctx.lineTo(xScale(0), pad.top + plotH);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  const statusColor = {
+    up: themeVar("--up", "#22c55e"),
+    degraded: themeVar("--degraded", "#f59e0b"),
+    down: themeVar("--down", "#ef4444"),
+  };
+
+  canvas._points = [];
+  recent.forEach((p, idx) => {
+    const x = xScale(idx);
+    const y = yScale(p.total_ms);
+    ctx.beginPath();
+    ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = statusColor[p.status] || accent;
+    ctx.fill();
+    canvas._points.push({ x, y, point: p });
+  });
+}
+
+function renderOverviewCharts() {
+  renderHealthDonut();
+  drawComparisonChart();
+  drawGlobalTrendChart();
 }
 
 function renderMonitors() {
@@ -222,6 +479,67 @@ function renderIncidents() {
     .join("");
 }
 
+function renderUptimeGauge(uptimePct) {
+  const wrap = el("inspGaugeWrap");
+  const pct = uptimePct === null || uptimePct === undefined ? 0 : Number(uptimePct);
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const fill = (Math.max(0, Math.min(100, pct)) / 100) * c;
+  const color =
+    uptimePct === null || uptimePct === undefined
+      ? themeVar("--paused", "#64748b")
+      : pct >= 99
+      ? themeVar("--up", "#22c55e")
+      : pct >= 90
+      ? themeVar("--degraded", "#f59e0b")
+      : themeVar("--down", "#ef4444");
+
+  wrap.innerHTML = `
+    <svg viewBox="0 0 62 62" width="62" height="62">
+      <circle cx="31" cy="31" r="${r}" fill="none" stroke="${themeVar("--border", "#243047")}" stroke-width="6" />
+      <circle cx="31" cy="31" r="${r}" fill="none" stroke="${color}" stroke-width="6"
+        stroke-dasharray="${fill} ${c - fill}" stroke-linecap="round" transform="rotate(-90 31 31)" />
+      <text x="31" y="35" text-anchor="middle" fill="${themeVar("--text", "#e6edf7")}" font-size="11.5" font-weight="700">
+        ${uptimePct != null ? `${Math.round(pct)}%` : "--"}
+      </text>
+    </svg>
+  `;
+}
+
+function renderPhaseProportion(phaseAverages) {
+  const bar = el("phaseProportionBar");
+  const labels = el("phaseShareLabels");
+  const pa = phaseAverages || {};
+  const phases = [
+    { key: "DNS", val: Number(pa.dns_ms || 0), color: "#38bdf8" },
+    { key: "TCP", val: Number(pa.tcp_ms || 0), color: "#818cf8" },
+    { key: "TLS", val: Number(pa.tls_ms || 0), color: "#c084fc" },
+    { key: "TTFB", val: Number(pa.ttfb_ms || 0), color: "#34d399" },
+  ];
+  const sum = phases.reduce((acc, p) => acc + p.val, 0);
+
+  if (sum <= 0) {
+    bar.innerHTML = "";
+    labels.innerHTML = `<span>No timing breakdown yet</span>`;
+    return;
+  }
+
+  bar.innerHTML = phases
+    .filter((p) => p.val > 0)
+    .map((p) => {
+      const pct = (p.val / sum) * 100;
+      return `<div class="phase-seg" style="width:${pct.toFixed(2)}%;background:${p.color};" title="${p.key}: ${p.val.toFixed(1)} ms (${pct.toFixed(1)}%)"></div>`;
+    })
+    .join("");
+
+  labels.innerHTML = phases
+    .map((p) => {
+      const pct = ((p.val / sum) * 100).toFixed(0);
+      return `<span><i class="dot" style="background:${p.color};"></i>${p.key}: ${p.val.toFixed(1)} ms (${pct}%)</span>`;
+    })
+    .join("");
+}
+
 function drawLatencyChart(checks) {
   const canvas = el("latencyChart");
   const ctx = canvas.getContext("2d");
@@ -234,8 +552,11 @@ function drawLatencyChart(checks) {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cssWidth, cssHeight);
 
+  const muted = themeVar("--muted", "#8ea0bd");
+  const textCol = themeVar("--text", "#e6edf7");
+
   if (!checks.length) {
-    ctx.fillStyle = "#8ea0bd";
+    ctx.fillStyle = muted;
     ctx.font = "13px Inter, system-ui, sans-serif";
     ctx.fillText("No check history yet. Run 'Check Now' to collect timing phases.", 20, 120);
     return;
@@ -253,7 +574,7 @@ function drawLatencyChart(checks) {
 
   ctx.strokeStyle = "rgba(142, 160, 189, 0.16)";
   ctx.lineWidth = 1;
-  ctx.fillStyle = "#8ea0bd";
+  ctx.fillStyle = muted;
   ctx.font = "11px Inter, system-ui, sans-serif";
 
   for (let i = 0; i <= 4; i++) {
@@ -297,7 +618,7 @@ function drawLatencyChart(checks) {
     canvas._bars.push({ x, w: Math.max(barW, slotW), check: c });
   });
 
-  ctx.strokeStyle = "#f8fafc";
+  ctx.strokeStyle = textCol;
   ctx.lineWidth = 1.8;
   ctx.beginPath();
   checks.forEach((c, idx) => {
@@ -339,6 +660,8 @@ async function openInspector(monitorId) {
     const pa = summary.phase_averages || {};
     el("inspPhases").textContent = `${pa.dns_ms ?? "--"} / ${pa.tcp_ms ?? "--"} / ${pa.tls_ms ?? "--"} / ${pa.ttfb_ms ?? "--"} ms`;
 
+    renderUptimeGauge(summary.uptime_pct);
+    renderPhaseProportion(pa);
     drawLatencyChart(checks);
 
     const tbody = el("historyTableBody");
@@ -377,6 +700,7 @@ async function refreshAll() {
     state.monitors = monRes.monitors || [];
     state.incidents = incRes.incidents || [];
     renderKpis();
+    renderOverviewCharts();
     renderMonitors();
     renderIncidents();
     if (state.selectedId) {
@@ -433,6 +757,10 @@ function wireEvents() {
     const html = document.documentElement;
     const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
     html.setAttribute("data-theme", next);
+    renderOverviewCharts();
+    if (!el("inspectorPanel").classList.contains("hidden")) {
+      drawLatencyChart(state.historyChecks);
+    }
   });
 
   el("autoRefreshToggle").addEventListener("change", (e) => {
@@ -606,12 +934,67 @@ function wireEvents() {
     tooltip.style.top = "10px";
     tooltip.classList.remove("hidden");
   });
+  canvas.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
 
-  canvas.addEventListener("mouseleave", () => {
-    tooltip.classList.add("hidden");
+  const compCanvas = el("comparisonChart");
+  const compTip = el("comparisonTooltip");
+  compCanvas.addEventListener("mousemove", (e) => {
+    const bars = compCanvas._bars || [];
+    if (!bars.length) return;
+    const rect = compCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const hit = bars.find((b) => mx >= b.x && mx <= b.x + b.w);
+    if (!hit) {
+      compTip.classList.add("hidden");
+      return;
+    }
+    const m = hit.monitor;
+    compTip.innerHTML = `
+      <strong>${escapeHtml(m.name)}</strong><br/>
+      Avg: <strong>${fmtMs(m.stats.avg_ms)}</strong> · p95: <strong>${fmtMs(m.stats.p95_ms)}</strong><br/>
+      Uptime: ${m.stats.uptime_pct ?? "--"}%
+    `;
+    compTip.style.left = `${Math.min(rect.width - 180, Math.max(8, mx + 10))}px`;
+    compTip.style.top = "10px";
+    compTip.classList.remove("hidden");
   });
+  compCanvas.addEventListener("mouseleave", () => compTip.classList.add("hidden"));
+
+  const trendCanvas = el("globalTrendChart");
+  const trendTip = el("trendTooltip");
+  trendCanvas.addEventListener("mousemove", (e) => {
+    const pts = trendCanvas._points || [];
+    if (!pts.length) return;
+    const rect = trendCanvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    let closest = null;
+    let minDist = 14;
+    for (const p of pts) {
+      const d = Math.abs(p.x - mx);
+      if (d < minDist) {
+        minDist = d;
+        closest = p;
+      }
+    }
+    if (!closest) {
+      trendTip.classList.add("hidden");
+      return;
+    }
+    const pt = closest.point;
+    trendTip.innerHTML = `
+      <strong>${escapeHtml(pt.monitorName)}</strong> (${pt.status.toUpperCase()})<br/>
+      ${fmtMs(pt.total_ms)} · HTTP ${pt.status_code ?? "N/A"}<br/>
+      ${escapeHtml(pt.checked_at)}
+    `;
+    trendTip.style.left = `${Math.min(rect.width - 190, Math.max(8, closest.x + 10))}px`;
+    trendTip.style.top = "10px";
+    trendTip.classList.remove("hidden");
+  });
+  trendCanvas.addEventListener("mouseleave", () => trendTip.classList.add("hidden"));
 
   window.addEventListener("resize", () => {
+    drawComparisonChart();
+    drawGlobalTrendChart();
     if (!el("inspectorPanel").classList.contains("hidden")) {
       drawLatencyChart(state.historyChecks);
     }

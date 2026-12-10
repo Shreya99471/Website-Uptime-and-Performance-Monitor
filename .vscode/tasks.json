@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Start PulseWatch Server",
+      "label": "Start SiteBeacon Server",
       "type": "shell",
       "command": "python",
       "args": ["app.py", "--host", "127.0.0.1", "--port", "5050"],

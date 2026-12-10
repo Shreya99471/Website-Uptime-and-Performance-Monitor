@@ -11,7 +11,7 @@ from monitor.checker import check_website
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="PulseWatch CLI — Probe website uptime and phase latency"
+        description="SiteBeacon CLI — Probe website uptime and phase latency"
     )
     parser.add_argument("url", help="Target URL to check (e.g. https://example.com)")
     parser.add_argument("--method", choices=["GET", "HEAD"], default="GET")
