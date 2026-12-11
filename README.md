@@ -2,6 +2,9 @@
 
 A lightweight, self-hosted website uptime and phase-latency monitoring dashboard built with Python 3.12, Flask, SQLite, and vanilla HTML/CSS/JS, configured for Visual Studio Code.
 
+## Live Demo
+https://sitebeacon-mnpk.onrender.com
+
 ## Features
 
 - **Phase-by-Phase Timing**: Measures DNS lookup, TCP connect, TLS handshake, Time to First Byte (TTFB), and total response duration.
